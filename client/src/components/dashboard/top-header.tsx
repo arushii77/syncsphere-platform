@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { Brand, MobileSidebarFooter, SidebarNav } from '../dashboard/app-SideBar'
+import { Brand, SidebarNav } from '../dashboard/app-SideBar'
 import { GlobalSearch } from './global-search'
 import { HeaderUserMenu } from './user-menu'
 import { workspaces } from '@/lib/dashboard-data'
@@ -74,7 +74,6 @@ function MobileNav() {
           <Brand />
         </div>
         <SidebarNav onNavigate={() => setOpen(false)} />
-        <MobileSidebarFooter />
       </SheetContent>
     </Sheet>
   )

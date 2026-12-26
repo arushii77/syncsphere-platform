@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { SidebarUserMenu } from '../dashboard/user-menu'
 
 type NavItem = {
   id: string
@@ -178,14 +177,6 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
   )
 }
 
-export function MobileSidebarFooter() {
-  return (
-    <div className="border-t p-3">
-      <SidebarUserMenu />
-    </div>
-  )
-}
-
 export function AppSidebar() {
   const [collapsed, setCollapsed] = useState(false)
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose
@@ -227,9 +218,6 @@ export function AppSidebar() {
             </WithTooltip>
           </div>
         ) : null}
-        <div className={cn('border-t', collapsed ? 'p-2' : 'p-3')}>
-          <SidebarUserMenu collapsed={collapsed} />
-        </div>
       </aside>
     </TooltipProvider>
   )

@@ -1,13 +1,20 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import "dotenv/config";
+
 import connectDB from "./config/db.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
+import authRoutes from "./routes/authRoutes.js";
 
 const app = express();
 
-// Global middleware
+// Security headers
+app.use(helmet());
+
+// CORS configuration
 app.use(
   cors({
     origin: process.env.CLIENT_URL,
@@ -15,23 +22,33 @@ app.use(
   })
 );
 
-app.use(express.json());
+// Parse incoming requests
+app.use(express.json({ limit: "10kb" }));
+app.use(express.urlencoded({ extended: true }));
 
-// API routes
+// Read HTTP-only cookies
+app.use(cookieParser());
+
+// Routes
 app.use("/api", healthRoutes);
+app.use("/api/auth", authRoutes);
 
-// Error handling middleware
+// Global error handler
 app.use(errorMiddleware);
 
-// Start server
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-  await connectDB();
+  try {
+    await connectDB();
 
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-  });
+    app.listen(PORT, () => {
+      console.log(`SyncSphere server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
 };
 
 startServer();

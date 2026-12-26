@@ -1,0 +1,9 @@
+$kind: http-request
+name: /me
+description: ""
+url: ""
+method: POST
+body:
+  type: json
+  content: ""
+order: 4000
