@@ -9,6 +9,9 @@ import healthRoutes from "./routes/healthRoutes.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
 import authRoutes from "./routes/authRoutes.js";
 
+import organizationRoutes from "./routes/organizationRoutes.js";
+import workspaceRoutes from "./routes/workspaceRoutes.js";
+
 const app = express();
 
 // Security headers
@@ -32,6 +35,12 @@ app.use(cookieParser());
 // Routes
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
+
+// Organization routes
+app.use("/api/organizations", organizationRoutes);
+
+// Workspace routes
+app.use("/api/workspaces", workspaceRoutes);
 
 // Global error handler
 app.use(errorMiddleware);

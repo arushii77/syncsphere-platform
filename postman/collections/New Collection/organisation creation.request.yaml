@@ -1,0 +1,14 @@
+$kind: http-request
+description: ""
+url: http://localhost:5000/api/organizations
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"SyncSphere Technologies\"\r
+
+    }"
+order: 7000

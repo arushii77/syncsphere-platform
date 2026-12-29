@@ -1,0 +1,5 @@
+$kind: http-request
+description: ""
+url: http://localhost:5000/api/workspaces/WORKSPACE_ID
+method: DELETE
+order: 16000

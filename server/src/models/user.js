@@ -32,6 +32,12 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    activeWorkspaceId: {
+       type: mongoose.Schema.Types.ObjectId,
+       ref: "Workspace",
+       default: null,
+   },
+
     isEmailVerified: {
       type: Boolean,
       default: false,

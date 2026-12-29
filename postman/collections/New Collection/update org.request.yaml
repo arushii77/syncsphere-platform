@@ -1,0 +1,20 @@
+$kind: http-request
+description: ""
+url: http://localhost:5000/api/organizations/6b311d31fb3fb77ce548eda9
+method: PATCH
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"SyncSphere HQ\",\r
+
+    \  \"logo\": \"https://example.com/logo.png\",\r
+
+    \  \"settings\": {\r
+
+    \    \"allowMemberInvites\": false\r
+
+    \  }\r
+
+    }"
+order: 10000

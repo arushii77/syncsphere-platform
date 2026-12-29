@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -13,9 +13,26 @@ function VerifyEmail() {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  // Countdown timer
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          return 0;
+        }
+
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  // Handle OTP input
   const handleOtpChange = (value: string, index: number) => {
     if (!/^\d?$/.test(value)) return;
 
@@ -28,6 +45,7 @@ function VerifyEmail() {
     }
   };
 
+  // Handle backspace
   const handleKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     index: number
@@ -37,6 +55,7 @@ function VerifyEmail() {
     }
   };
 
+  // Handle OTP paste
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
 
@@ -57,8 +76,8 @@ function VerifyEmail() {
     document.getElementById(`otp-${nextIndex}`)?.focus();
   };
 
-  // Verify OTP and automatically log in.
-  const handleVerify = async (e: React.SubmitEvent<HTMLFormElement>) => {
+  // Verify email
+  const handleVerify = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
@@ -84,16 +103,13 @@ function VerifyEmail() {
         otp: enteredOtp,
       });
 
-      // Save the authenticated user in AuthContext.
       setUser(response.data.user);
 
       setMessage("Email verified! Redirecting to your dashboard...");
 
-      // Navigate directly to the dashboard.
       setTimeout(() => {
         navigate("/dashboard", { replace: true });
       }, 1000);
-
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -104,7 +120,7 @@ function VerifyEmail() {
     }
   };
 
-  // Resend OTP.
+  // Resend OTP
   const handleResend = async () => {
     setError("");
     setMessage("");
@@ -122,11 +138,24 @@ function VerifyEmail() {
       });
 
       setMessage(response.data.message || "A new OTP has been sent.");
+
+      setCountdown(60);
+      setOtp(["", "", "", "", "", ""]);
+
+      document.getElementById("otp-0")?.focus();
     } catch (err: any) {
-      setError(
+      const errorMessage =
         err.response?.data?.message ||
-          "Unable to resend OTP. Please try again."
-      );
+        "Unable to resend OTP. Please try again.";
+
+      const match = errorMessage.match(/(\d+)\s*seconds?/i);
+
+      if (match) {
+        setCountdown(parseInt(match[1], 10));
+        setError("");
+      } else {
+        setError(errorMessage);
+      }
     } finally {
       setResending(false);
     }
@@ -139,6 +168,7 @@ function VerifyEmail() {
           <div className="w-10 h-10 rounded-xl bg-violet-600 flex items-center justify-center text-white font-bold text-xl">
             S
           </div>
+
           <span className="text-xl font-bold tracking-tight text-gray-900">
             SyncSphere
           </span>
@@ -225,8 +255,7 @@ function VerifyEmail() {
                 disabled={
                   loading ||
                   otp.some((digit) => !digit) ||
-                  !email ||
-                  !!message
+                  !email
                 }
                 className="w-full h-11 mt-7 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition shadow-sm"
               >
@@ -239,10 +268,14 @@ function VerifyEmail() {
               <button
                 type="button"
                 onClick={handleResend}
-                disabled={resending || !email}
-                className="text-violet-600 font-semibold hover:text-violet-700 disabled:opacity-50"
+                disabled={resending || countdown > 0 || !email}
+                className="text-violet-600 font-semibold hover:text-violet-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {resending ? "Sending..." : "Resend code"}
+                {resending
+                  ? "Sending..."
+                  : countdown > 0
+                    ? `Resend available in ${countdown}s`
+                    : "Resend code"}
               </button>
             </div>
           </div>

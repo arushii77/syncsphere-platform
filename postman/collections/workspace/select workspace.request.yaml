@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: http://localhost:5000/api/workspaces/6b31409f2311026de7991bb0/select
+method: PATCH
+body:
+  type: json
+  content: ""
+order: 2000

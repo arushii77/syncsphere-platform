@@ -1,0 +1,14 @@
+$kind: http-request
+description: ""
+url: http://localhost:5000/api/workspaces/6b3125df421d84e5652474ec
+method: PATCH
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"Engineering & Development\",\r
+
+    \  \"description\": \"Main engineering and development workspace\"\r
+
+    }"
+order: 14000

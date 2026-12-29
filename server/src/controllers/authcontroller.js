@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import bcrypt from "bcrypt";
-import User from "../models/user.js";
+import User from "../models/User.js";
 import OTP from "../models/OTP.js";
 import { generateOTP, hashOTP, verifyOTP } from "../utils/otp.js";
 import { sendEmail } from "../config/mailer.js";
