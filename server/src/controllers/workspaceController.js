@@ -4,13 +4,32 @@ import User from "../models/User.js";
 import Organization from "../models/Organization.js";
 import Workspace from "../models/workspace.js";
 import WorkspaceMember from "../models/WorkSpaceMember.js";
+import { ASSIGNABLE_MEMBER_ROLES, MEMBERSHIP_STATUSES, WORKSPACE_ROLES } from "../config/permissions.js";
+import { canManageMemberRole, canRemoveMember } from "../utils/permissions.js";
+import { isStrictObjectId } from "../middleware/workspaceAuthMiddleware.js";
+import { isPlainObject } from "../utils/validation.js";
 
 export const createWorkspace = async (req, res, next) => {
   const session = await mongoose.startSession();
 
   try {
-    const { name, description, organizationId } = req.body;
     const userId = req.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    if (!isPlainObject(req.body)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request body.",
+      });
+    }
+
+    const { name, description, organizationId } = req.body;
 
     // Validate workspace name
     if (!name || typeof name !== "string" || !name.trim()) {
@@ -28,7 +47,7 @@ export const createWorkspace = async (req, res, next) => {
     }
 
     // Validate organization ID
-    if (!organizationId || !mongoose.Types.ObjectId.isValid(organizationId)) {
+    if (!isStrictObjectId(organizationId)) {
       return res.status(400).json({
         success: false,
         message: "Valid organization ID is required.",
@@ -86,8 +105,8 @@ export const createWorkspace = async (req, res, next) => {
           {
             workspaceId: workspace._id,
             userId,
-            role: "owner",
-            status: "active",
+            role: WORKSPACE_ROLES.OWNER,
+            status: MEMBERSHIP_STATUSES.ACTIVE,
           },
         ],
         { session }
@@ -117,10 +136,17 @@ export const getMyWorkspaces = async (req, res, next) => {
   try {
     const userId = req.userId;
 
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
     // Find user's active memberships
     const memberships = await WorkspaceMember.find({
       userId,
-      status: "active",
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     }).select("workspaceId role");
 
     const workspaceIds = memberships.map(
@@ -134,7 +160,7 @@ export const getMyWorkspaces = async (req, res, next) => {
       .populate("organizationId", "name slug logo")
       .sort({ createdAt: -1 });
 
-    // Attach the user's role to each workspace
+    // Attach the user's role to each workspace and exclude orphaned workspaces.
     const membershipMap = new Map(
       memberships.map((membership) => [
         membership.workspaceId.toString(),
@@ -142,10 +168,12 @@ export const getMyWorkspaces = async (req, res, next) => {
       ])
     );
 
-    const result = workspaces.map((workspace) => ({
-      ...workspace.toObject(),
-      role: membershipMap.get(workspace._id.toString()),
-    }));
+    const result = workspaces
+      .filter((workspace) => Boolean(workspace.organizationId))
+      .map((workspace) => ({
+        ...workspace.toObject(),
+        role: membershipMap.get(workspace._id.toString()),
+      }));
 
     return res.status(200).json({
       success: true,
@@ -159,41 +187,14 @@ export const getMyWorkspaces = async (req, res, next) => {
 
 export const getWorkspaceById = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.userId;
+    // Workspace and active membership are verified and loaded by middleware.
+    const workspace = req.workspace;
+    const membership = req.membership;
 
-    // Validate workspace ID
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid workspace ID.",
-      });
-    }
-
-    // Check workspace existence
-    const workspace = await Workspace.findById(id).populate(
-      "organizationId",
-      "name slug logo"
-    );
-
-    if (!workspace) {
+    if (!workspace.organizationId) {
       return res.status(404).json({
         success: false,
         message: "Workspace not found.",
-      });
-    }
-
-    // Check active membership
-    const membership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId,
-      status: "active",
-    });
-
-    if (!membership) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this workspace.",
       });
     }
 
@@ -211,46 +212,17 @@ export const getWorkspaceById = async (req, res, next) => {
 
 export const updateWorkspace = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.userId;
-    const { name, description, settings } = req.body;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isPlainObject(req.body)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid workspace ID.",
+        message: "Invalid request body.",
       });
     }
 
-    const workspace = await Workspace.findById(id);
+    const { name, description, settings } = req.body;
 
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    const membership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId,
-      status: "active",
-    });
-
-    if (!membership) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this workspace.",
-      });
-    }
-
-    // Only workspace owner can update for now
-    if (membership.role !== "owner") {
-      return res.status(403).json({
-        success: false,
-        message: "Only workspace owners can update this workspace.",
-      });
-    }
+    // Workspace, active membership, and workspace:update permission verified by middleware.
+    const workspace = req.workspace;
 
     // Validate and update name
     if (name !== undefined) {
@@ -334,53 +306,19 @@ export const deleteWorkspace = async (req, res, next) => {
   const session = await mongoose.startSession();
 
   try {
-    const { id } = req.params;
-    const userId = req.userId;
-
-    // Validate workspace ID
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid workspace ID.",
-      });
-    }
-
-    // Find workspace
-    const workspace = await Workspace.findById(id);
-
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    // Check active membership
-    const membership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId,
-      status: "active",
-    });
-
-    if (!membership) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this workspace.",
-      });
-    }
-
-    // Only workspace owner can delete
-    if (membership.role !== "owner") {
-      return res.status(403).json({
-        success: false,
-        message: "Only workspace owners can delete this workspace.",
-      });
-    }
+    // Workspace, active membership, and workspace:delete permission verified by middleware.
+    const workspace = req.workspace;
 
     // Delete memberships and workspace transactionally
     await session.withTransaction(async () => {
       await WorkspaceMember.deleteMany(
         { workspaceId: workspace._id },
+        { session }
+      );
+
+      await User.updateMany(
+        { activeWorkspaceId: workspace._id },
+        { $set: { activeWorkspaceId: null } },
         { session }
       );
 
@@ -401,70 +339,83 @@ export const deleteWorkspace = async (req, res, next) => {
   }
 };
 
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
+
+const getSafeRequestBody = (body) => {
+  return isPlainObject(body) ? body : {};
+};
+
 export const addWorkspaceMember = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { email } = req.body;
+    const workspaceId = req.workspaceId;
+    const workspace = req.workspace;
     const requesterId = req.userId;
 
-    // Validate workspace ID
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
+    // Enforce organization invitation setting before processing input or querying users.
+    const organization = await Organization.findById(
+      workspace.organizationId
+    ).select("ownerId settings.allowMemberInvites");
+
+    if (!organization) {
+      return res.status(404).json({
         success: false,
-        message: "Invalid workspace ID.",
+        message: "Organization not found.",
       });
     }
 
-    // Validate email
-    if (!email || typeof email !== "string") {
+    const allowMemberInvites =
+      organization.settings?.allowMemberInvites !== false;
+    const isOrganizationOwner =
+      organization.ownerId?.toString() === requesterId.toString();
+
+    if (!allowMemberInvites && !isOrganizationOwner) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Member invitations are disabled for this organization. Only the organization owner can add members.",
+      });
+    }
+
+    const { email } = getSafeRequestBody(req.body);
+
+    // Validate and normalize email
+    if (typeof email !== "string") {
       return res.status(400).json({
         success: false,
         message: "Valid email is required.",
       });
     }
 
-    // Find workspace
-    const workspace = await Workspace.findById(id);
-
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    // Check requester's membership
-    const requesterMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId: requesterId,
-      status: "active",
-    });
+    const normalizedEmail = email.trim().toLowerCase();
 
     if (
-      !requesterMembership ||
-      !["owner", "admin"].includes(requesterMembership.role)
+      !normalizedEmail ||
+      normalizedEmail.length > MAX_EMAIL_LENGTH ||
+      !EMAIL_FORMAT_REGEX.test(normalizedEmail)
     ) {
-      return res.status(403).json({
+      return res.status(400).json({
         success: false,
-        message: "You are not allowed to add members to this workspace.",
+        message: "Valid email is required.",
       });
     }
 
-    // Find target user
+    // Only allow adding verified registered users
     const user = await User.findOne({
-      email: email.trim().toLowerCase(),
-    }).select("_id name email profilePicture");
+      email: normalizedEmail,
+      isEmailVerified: true,
+    }).select("_id name email profilePicture isEmailVerified");
 
-    if (!user) {
+    if (!user || user.isEmailVerified !== true) {
       return res.status(404).json({
         success: false,
-        message: "No registered user found with this email.",
+        message: "No verified registered user found with this email.",
       });
     }
 
-    // Prevent duplicate membership
+    // Prevent duplicate membership (including suspended memberships; never auto-reactivate)
     const existingMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
+      workspaceId,
       userId: user._id,
     });
 
@@ -475,12 +426,12 @@ export const addWorkspaceMember = async (req, res, next) => {
       });
     }
 
-    // Create membership
+    // Always assign role and status server-side
     const membership = await WorkspaceMember.create({
-      workspaceId: id,
+      workspaceId,
       userId: user._id,
-      role: "member",
-      status: "active",
+      role: WORKSPACE_ROLES.MEMBER,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     });
 
     return res.status(201).json({
@@ -488,54 +439,35 @@ export const addWorkspaceMember = async (req, res, next) => {
       message: "Member added successfully.",
       member: {
         ...membership.toObject(),
-        user,
+        user: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          profilePicture: user.profilePicture,
+        },
       },
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "User is already associated with this workspace.",
+      });
+    }
+
     next(error);
   }
 };
 
 export const getWorkspaceMembers = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const userId = req.userId;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid workspace ID.",
-      });
-    }
-
-    // Check workspace existence
-    const workspace = await Workspace.findById(id);
-
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    // Check requester membership
-    const requesterMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId,
-      status: "active",
-    });
-
-    if (!requesterMembership) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this workspace.",
-      });
-    }
+    // Workspace, active membership, and members:read permission verified by middleware.
+    const workspaceId = req.workspaceId;
 
     // Fetch all active workspace members
     const members = await WorkspaceMember.find({
-      workspaceId: id,
-      status: "active",
+      workspaceId,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     })
       .populate("userId", "name email profilePicture")
       .sort({ joinedAt: 1 });
@@ -552,64 +484,38 @@ export const getWorkspaceMembers = async (req, res, next) => {
 
 export const updateWorkspaceMemberRole = async (req, res, next) => {
   try {
-    const { id, userId: targetUserId } = req.params;
+    const { userId: targetUserId } = req.params;
+    const workspaceId = req.workspaceId;
     const requesterId = req.userId;
-    const { role } = req.body;
+    const requesterMembership = req.membership;
+    const { role } = getSafeRequestBody(req.body);
 
-    if (
-      !mongoose.Types.ObjectId.isValid(id) ||
-      !mongoose.Types.ObjectId.isValid(targetUserId)
-    ) {
+    if (!isStrictObjectId(targetUserId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid workspace or user ID.",
       });
     }
 
-    // Only admin and member roles can be assigned here.
-    if (!["admin", "member"].includes(role)) {
+    // Only assignable non-owner roles can be set here.
+    if (typeof role !== "string" || !ASSIGNABLE_MEMBER_ROLES.includes(role)) {
       return res.status(400).json({
         success: false,
         message: "Role must be either admin or member.",
       });
     }
 
-    if (requesterId === targetUserId) {
+    if (requesterId.toString() === targetUserId.toString()) {
       return res.status(403).json({
         success: false,
         message: "You cannot change your own role.",
       });
     }
 
-    const workspace = await Workspace.findById(id);
-
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    const requesterMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId: requesterId,
-      status: "active",
-    });
-
-    if (
-      !requesterMembership ||
-      !["owner", "admin"].includes(requesterMembership.role)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not allowed to manage workspace members.",
-      });
-    }
-
     const targetMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
+      workspaceId,
       userId: targetUserId,
-      status: "active",
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     });
 
     if (!targetMembership) {
@@ -619,31 +525,71 @@ export const updateWorkspaceMemberRole = async (req, res, next) => {
       });
     }
 
-    // Admins cannot modify another admin's role.
-    if (
-      requesterMembership.role === "admin" &&
-      targetMembership.role !== "member"
-    ) {
+    // Enforce owner protection, owner-only admin promotion, and admin restrictions.
+    if (!canManageMemberRole(requesterMembership.role, targetMembership.role, role)) {
+      if (targetMembership.role === WORKSPACE_ROLES.OWNER) {
+        return res.status(403).json({
+          success: false,
+          message: "Workspace owner role cannot be changed here.",
+        });
+      }
+
+      if (
+        requesterMembership.role === WORKSPACE_ROLES.ADMIN &&
+        targetMembership.role !== WORKSPACE_ROLES.MEMBER
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Admins can only update member roles.",
+        });
+      }
+
+      if (
+        requesterMembership.role === WORKSPACE_ROLES.ADMIN &&
+        role === WORKSPACE_ROLES.ADMIN
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Only workspace owners can promote members to admin.",
+        });
+      }
+
       return res.status(403).json({
         success: false,
-        message: "Admins can only update member roles.",
+        message: "You are not allowed to update this member's role.",
       });
     }
 
-    if (targetMembership.role === "owner") {
-      return res.status(403).json({
+    // Atomic conditional update prevents concurrent role/status races.
+    const updatedMembership = await WorkspaceMember.findOneAndUpdate(
+      {
+        _id: targetMembership._id,
+        workspaceId,
+        userId: targetUserId,
+        status: MEMBERSHIP_STATUSES.ACTIVE,
+        role: targetMembership.role,
+      },
+      {
+        $set: { role },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!updatedMembership) {
+      return res.status(409).json({
         success: false,
-        message: "Workspace owner role cannot be changed here.",
+        message:
+          "Member role could not be updated due to a concurrent change. Please retry.",
       });
     }
-
-    targetMembership.role = role;
-    await targetMembership.save();
 
     return res.status(200).json({
       success: true,
       message: "Member role updated successfully.",
-      member: targetMembership,
+      member: updatedMembership,
     });
   } catch (error) {
     next(error);
@@ -652,14 +598,13 @@ export const updateWorkspaceMemberRole = async (req, res, next) => {
 
 export const removeWorkspaceMember = async (req, res, next) => {
   try {
-    const { id, userId: targetUserId } = req.params;
+    const { userId: targetUserId } = req.params;
+    const workspaceId = req.workspaceId;
     const requesterId = req.userId;
+    const requesterMembership = req.membership;
 
-    // Validate IDs
-    if (
-      !mongoose.Types.ObjectId.isValid(id) ||
-      !mongoose.Types.ObjectId.isValid(targetUserId)
-    ) {
+    // Validate target user ID
+    if (!isStrictObjectId(targetUserId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid workspace or user ID.",
@@ -667,44 +612,17 @@ export const removeWorkspaceMember = async (req, res, next) => {
     }
 
     // Prevent removing yourself through this endpoint
-    if (requesterId.toString() === targetUserId) {
+    if (requesterId.toString() === targetUserId.toString()) {
       return res.status(403).json({
         success: false,
         message: "You cannot remove yourself using this endpoint.",
       });
     }
 
-    const workspace = await Workspace.findById(id);
-
-    if (!workspace) {
-      return res.status(404).json({
-        success: false,
-        message: "Workspace not found.",
-      });
-    }
-
-    // Check requester membership
-    const requesterMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
-      userId: requesterId,
-      status: "active",
-    });
-
-    if (
-      !requesterMembership ||
-      !["owner", "admin"].includes(requesterMembership.role)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not allowed to remove workspace members.",
-      });
-    }
-
-    // Find target member
+    // Find target member regardless of status so suspended records are preserved explicitly.
     const targetMembership = await WorkspaceMember.findOne({
-      workspaceId: id,
+      workspaceId,
       userId: targetUserId,
-      status: "active",
     });
 
     if (!targetMembership) {
@@ -714,26 +632,67 @@ export const removeWorkspaceMember = async (req, res, next) => {
       });
     }
 
-    // Owner cannot be removed through this endpoint
-    if (targetMembership.role === "owner") {
+    // Enforce owner protection and admin hierarchy restrictions before status conflict responses.
+    if (!canRemoveMember(requesterMembership.role, targetMembership.role)) {
+      if (targetMembership.role === WORKSPACE_ROLES.OWNER) {
+        return res.status(403).json({
+          success: false,
+          message: "Workspace owner cannot be removed.",
+        });
+      }
+
+      if (
+        requesterMembership.role === WORKSPACE_ROLES.ADMIN &&
+        targetMembership.role === WORKSPACE_ROLES.ADMIN
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Admins cannot remove other admins.",
+        });
+      }
+
       return res.status(403).json({
         success: false,
-        message: "Workspace owner cannot be removed.",
+        message: "You are not allowed to remove workspace members.",
       });
     }
 
-    // Admin cannot remove another admin
-    if (
-      requesterMembership.role === "admin" &&
-      targetMembership.role === "admin"
-    ) {
-      return res.status(403).json({
+    // Preserve suspended membership records; do not permanently delete them here.
+    if (targetMembership.status === MEMBERSHIP_STATUSES.SUSPENDED) {
+      return res.status(409).json({
         success: false,
-        message: "Admins cannot remove other admins.",
+        message: "Suspended members cannot be permanently removed.",
       });
     }
 
-    await targetMembership.deleteOne();
+    if (targetMembership.status !== MEMBERSHIP_STATUSES.ACTIVE) {
+      return res.status(409).json({
+        success: false,
+        message: "Only active workspace members can be removed.",
+      });
+    }
+
+    // Atomic conditional delete prevents removing a member whose role/status changed concurrently.
+    const deletedMembership = await WorkspaceMember.findOneAndDelete({
+      _id: targetMembership._id,
+      workspaceId,
+      userId: targetUserId,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
+      role: targetMembership.role,
+    });
+
+    if (!deletedMembership) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Member could not be removed due to a concurrent change. Please retry.",
+      });
+    }
+
+    await User.updateOne(
+      { _id: targetUserId, activeWorkspaceId: workspaceId },
+      { $set: { activeWorkspaceId: null } }
+    );
 
     return res.status(200).json({
       success: true,
@@ -746,38 +705,33 @@ export const removeWorkspaceMember = async (req, res, next) => {
 
 export const selectActiveWorkspace = async (req, res, next) => {
   try {
-    const { id } = req.params;
     const userId = req.userId;
+    // Workspace and active membership are verified and loaded by middleware.
+    const workspace = req.workspace;
 
-    // Validate workspace ID
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
+    if (!userId) {
+      return res.status(401).json({
         success: false,
-        message: "Invalid workspace ID.",
+        message: "Authentication required.",
       });
     }
 
-    // Check workspace existence
-    const workspace = await Workspace.findById(id).populate(
-      "organizationId",
-      "name slug logo"
-    );
-
-    if (!workspace) {
+    if (!workspace.organizationId) {
       return res.status(404).json({
         success: false,
         message: "Workspace not found.",
       });
     }
 
-    // Verify active membership
-    const membership = await WorkspaceMember.findOne({
-      workspaceId: id,
+    // Recheck active membership immediately before persisting activeWorkspaceId
+    // to narrow concurrent suspension/removal races.
+    const activeMembership = await WorkspaceMember.findOne({
+      workspaceId: workspace._id,
       userId,
-      status: "active",
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     });
 
-    if (!membership) {
+    if (!activeMembership) {
       return res.status(403).json({
         success: false,
         message: "You do not have access to this workspace.",
@@ -794,7 +748,7 @@ export const selectActiveWorkspace = async (req, res, next) => {
       message: "Workspace selected successfully.",
       activeWorkspace: {
         ...workspace.toObject(),
-        role: membership.role,
+        role: activeMembership.role,
       },
     });
   } catch (error) {
@@ -805,6 +759,13 @@ export const selectActiveWorkspace = async (req, res, next) => {
 export const getActiveWorkspace = async (req, res, next) => {
   try {
     const userId = req.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
 
     const user = await User.findById(userId).select("activeWorkspaceId");
 
@@ -827,16 +788,17 @@ export const getActiveWorkspace = async (req, res, next) => {
       user.activeWorkspaceId
     ).populate("organizationId", "name slug logo");
 
-    // Check whether the user still has active membership
-    const membership = workspace
-      ? await WorkspaceMember.findOne({
-          workspaceId: workspace._id,
-          userId,
-          status: "active",
-        })
-      : null;
+    // Check whether the user still has active membership and parent organization exists.
+    const membership =
+      workspace && workspace.organizationId
+        ? await WorkspaceMember.findOne({
+            workspaceId: workspace._id,
+            userId,
+            status: MEMBERSHIP_STATUSES.ACTIVE,
+          })
+        : null;
 
-    if (!workspace || !membership) {
+    if (!workspace || !workspace.organizationId || !membership) {
       await User.findByIdAndUpdate(userId, {
         activeWorkspaceId: null,
       });

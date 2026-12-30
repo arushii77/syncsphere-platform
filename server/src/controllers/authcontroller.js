@@ -491,10 +491,12 @@ export const loginUser = async (req, res) => {
       success: true,
       message: "Login successful.",
       user: {
-        id: user._id,
+        _id: user._id,
         name: user.name,
         email: user.email,
         profilePicture: user.profilePicture,
+        isEmailVerified: user.isEmailVerified,
+        authProvider: user.authProvider,
       },
     });
 

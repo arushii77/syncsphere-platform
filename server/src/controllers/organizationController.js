@@ -4,12 +4,45 @@ import Organization from "../models/Organization.js";
 import Workspace from "../models/workspace.js";
 import WorkspaceMember from "../models/WorkSpaceMember.js";
 
+import User from "../models/User.js";
 import generateSlug from "../utils/generateSlug.js";
+import { isStrictObjectId } from "../middleware/workspaceAuthMiddleware.js";
+import { MEMBERSHIP_STATUSES, WORKSPACE_ROLES } from "../config/permissions.js";
+import { isPlainObject, isValidHttpsUrl, MAX_LOGO_URL_LENGTH } from "../utils/validation.js";
+
+const serializeOrganizationForUser = (organization, userId) => {
+  const isOwner = organization.ownerId?.toString() === userId.toString();
+
+  if (isOwner) {
+    return organization;
+  }
+
+  const orgObject =
+    typeof organization.toObject === "function"
+      ? organization.toObject()
+      : organization;
+
+  return {
+    _id: orgObject._id,
+    name: orgObject.name,
+    slug: orgObject.slug,
+    logo: orgObject.logo,
+    createdAt: orgObject.createdAt,
+    updatedAt: orgObject.updatedAt,
+  };
+};
 
 export const createOrganization = async (req, res, next) => {
   const session = await mongoose.startSession();
 
   try {
+    if (!isPlainObject(req.body)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request body.",
+      });
+    }
+
     const { name } = req.body;
 
     // 1. Validate organization name
@@ -94,8 +127,8 @@ export const createOrganization = async (req, res, next) => {
           {
             workspaceId: workspace._id,
             userId,
-            role: "owner",
-            status: "active",
+            role: WORKSPACE_ROLES.OWNER,
+            status: MEMBERSHIP_STATUSES.ACTIVE,
           },
         ],
         { session }
@@ -127,10 +160,17 @@ export const getMyOrganizations = async (req, res, next) => {
   try {
     const userId = req.userId;
 
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
     // Find all active workspace memberships of this user
     const workspaceIds = await WorkspaceMember.distinct("workspaceId", {
       userId,
-      status: "active",
+      status: MEMBERSHIP_STATUSES.ACTIVE,
     });
 
     // Find organizations connected to those workspaces
@@ -146,10 +186,14 @@ export const getMyOrganizations = async (req, res, next) => {
       ],
     }).sort({ createdAt: -1 });
 
+    const sanitizedOrganizations = organizations.map((organization) =>
+      serializeOrganizationForUser(organization, userId)
+    );
+
     return res.status(200).json({
       success: true,
-      count: organizations.length,
-      organizations,
+      count: sanitizedOrganizations.length,
+      organizations: sanitizedOrganizations,
     });
   } catch (error) {
     next(error);
@@ -161,8 +205,15 @@ export const getOrganizationById = async (req, res, next) => {
     const { id } = req.params;
     const userId = req.userId;
 
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
     // Validate MongoDB ObjectId
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isStrictObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid organization ID.",
@@ -180,20 +231,25 @@ export const getOrganizationById = async (req, res, next) => {
     }
 
     // Check whether user owns the organization
-    const isOwner = organization.ownerId.toString() === userId.toString();
+    const isOwner = organization.ownerId?.toString() === userId.toString();
 
-    // Check whether user belongs to any workspace in this organization
-    const workspaces = await Workspace.find({
-      organizationId: organization._id,
-    }).select("_id");
+    // Avoid membership queries when the requester is already the organization owner.
+    let isMember = false;
+    if (!isOwner) {
+      const workspaces = await Workspace.find({
+        organizationId: organization._id,
+      }).select("_id");
 
-    const workspaceIds = workspaces.map((workspace) => workspace._id);
+      const workspaceIds = workspaces.map((workspace) => workspace._id);
 
-    const isMember = await WorkspaceMember.exists({
-      workspaceId: { $in: workspaceIds },
-      userId,
-      status: "active",
-    });
+      isMember = Boolean(
+        await WorkspaceMember.exists({
+          workspaceId: { $in: workspaceIds },
+          userId,
+          status: MEMBERSHIP_STATUSES.ACTIVE,
+        })
+      );
+    }
 
     if (!isOwner && !isMember) {
       return res.status(403).json({
@@ -204,7 +260,7 @@ export const getOrganizationById = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      organization,
+      organization: serializeOrganizationForUser(organization, userId),
     });
   } catch (error) {
     next(error);
@@ -215,9 +271,24 @@ export const updateOrganization = async (req, res, next) => {
   try {
     const { id } = req.params;
     const userId = req.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    if (!isPlainObject(req.body)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request body.",
+      });
+    }
+
     const { name, logo, settings } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isStrictObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid organization ID.",
@@ -269,6 +340,13 @@ export const updateOrganization = async (req, res, next) => {
         });
       }
 
+      if (logo !== "" && !isValidHttpsUrl(logo, MAX_LOGO_URL_LENGTH)) {
+        return res.status(400).json({
+          success: false,
+          message: "Logo must be an empty string or a valid HTTPS URL (maximum 2048 characters).",
+        });
+      }
+
       organization.logo = logo;
     }
 
@@ -317,7 +395,14 @@ export const deleteOrganization = async (req, res, next) => {
     const { id } = req.params;
     const userId = req.userId;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    if (!isStrictObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid organization ID.",
@@ -358,6 +443,14 @@ export const deleteOrganization = async (req, res, next) => {
         { workspaceId: { $in: workspaceIds } },
         { session }
       );
+
+      if (workspaceIds.length > 0) {
+        await User.updateMany(
+          { activeWorkspaceId: { $in: workspaceIds } },
+          { $set: { activeWorkspaceId: null } },
+          { session }
+        );
+      }
 
       // Delete all organization workspaces
       await Workspace.deleteMany(

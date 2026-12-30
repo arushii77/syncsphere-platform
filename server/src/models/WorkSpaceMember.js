@@ -25,6 +25,7 @@ const workspaceMemberSchema = new mongoose.Schema(
       type: String,
       enum: ["active", "suspended"],
       default: "active",
+      required: true,
     },
 
     joinedAt: {
@@ -42,6 +43,9 @@ workspaceMemberSchema.index(
   { workspaceId: 1, userId: 1 },
   { unique: true }
 );
+
+// Support queries filtering a user's memberships by status.
+workspaceMemberSchema.index({ userId: 1, status: 1 });
 
 const WorkspaceMember = mongoose.model(
   "WorkspaceMember",
