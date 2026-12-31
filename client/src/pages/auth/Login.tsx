@@ -1,13 +1,23 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import {
+  buildAuthPathWithReturnTo,
+  DEFAULT_AUTH_REDIRECT,
+  readReturnToFromLocation,
+} from "@/lib/redirect";
 
 function Login() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { setUser } = useAuth();
+  const returnTo = readReturnToFromLocation(location);
+  const registerPath = buildAuthPathWithReturnTo("/register", returnTo);
+  const authLinkState =
+    returnTo !== DEFAULT_AUTH_REDIRECT ? { returnTo } : undefined;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,10 +42,13 @@ function Login() {
 
       setUser(response.data.user);
 
-      navigate("/dashboard", { replace: true });
-    } catch (err: any) {
+      navigate(returnTo, { replace: true });
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       setError(
-        err.response?.data?.message ||
+        apiMessage ||
           "Login failed. Please check your credentials."
       );
     } finally {
@@ -62,11 +75,14 @@ function Login() {
 
       setUser(response.data.user);
 
-      navigate("/dashboard", { replace: true });
-    } catch (err: any) {
+      navigate(returnTo, { replace: true });
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       setError(
-        err.response?.data?.message ||
-          err.message ||
+        apiMessage ||
+          (err instanceof Error ? err.message : undefined) ||
           "Google login failed. Please try again."
       );
     } finally {
@@ -91,7 +107,8 @@ function Login() {
         <div className="text-sm text-gray-500">
           New to SyncSphere?{" "}
           <Link
-            to="/register"
+            to={registerPath}
+            state={authLinkState}
             className="font-semibold text-violet-600 hover:text-violet-700"
           >
             Create account
@@ -239,7 +256,8 @@ function Login() {
             <p className="text-center text-sm text-gray-500 mt-7">
               Don't have an account?{" "}
               <Link
-                to="/register"
+                to={registerPath}
+                state={authLinkState}
                 className="font-semibold text-violet-600 hover:text-violet-700"
               >
                 Sign up

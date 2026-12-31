@@ -6,6 +6,7 @@ import User from "../src/models/User.js";
 import Organization from "../src/models/Organization.js";
 import Workspace from "../src/models/workspace.js";
 import WorkspaceMember from "../src/models/WorkSpaceMember.js";
+import WorkspaceInvitation from "../src/models/WorkspaceInvitation.js";
 import {
   MEMBERSHIP_STATUSES,
   WORKSPACE_ROLES,
@@ -472,6 +473,7 @@ describe("Phase 7D: Organization & workspace edge cases", () => {
       }),
     }));
     mock.method(WorkspaceMember, "deleteMany", async () => ({ deletedCount: 0 }));
+    mock.method(WorkspaceInvitation, "deleteMany", async () => ({ deletedCount: 0 }));
     const updateUsers = mock.method(User, "updateMany");
     mock.method(Workspace, "deleteMany", async () => ({ deletedCount: 0 }));
     mock.method(Organization, "deleteOne", async () => ({ deletedCount: 1 }));

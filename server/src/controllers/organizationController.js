@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Organization from "../models/Organization.js";
 import Workspace from "../models/workspace.js";
 import WorkspaceMember from "../models/WorkSpaceMember.js";
+import WorkspaceInvitation from "../models/WorkspaceInvitation.js";
 
 import User from "../models/User.js";
 import generateSlug from "../utils/generateSlug.js";
@@ -441,6 +442,11 @@ export const deleteOrganization = async (req, res, next) => {
       // Delete all workspace memberships
       await WorkspaceMember.deleteMany(
         { workspaceId: { $in: workspaceIds } },
+        { session }
+      );
+
+      await WorkspaceInvitation.deleteMany(
+        { organizationId: organization._id },
         { session }
       );
 

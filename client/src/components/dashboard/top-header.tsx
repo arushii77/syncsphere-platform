@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import axios from 'axios'
-import { Bell, Check, ChevronsUpDown, Menu, Plus } from 'lucide-react'
+import { Bell, Building2, Check, ChevronsUpDown, Menu, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 
@@ -15,26 +14,19 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 
 import { Brand, SidebarNav } from '../dashboard/app-SideBar'
 import { GlobalSearch } from './global-search'
 import { HeaderUserMenu } from './user-menu'
-import api from '@/lib/api'
 
 import {
   useWorkspace,
   type Workspace,
 } from '@/context/workspaceContext'
+import { useOrganization } from '@/context/OrganizationContext'
+import { CreateOrganizationDialog } from '@/components/organization/CreateOrganizationDialog'
+import { CreateWorkspaceDialog } from '@/components/workspace/CreateWorkspaceDialog'
 
 function WorkspaceSelector() {
   const {
@@ -44,15 +36,18 @@ function WorkspaceSelector() {
     switching,
     error,
     switchWorkspace,
-    refreshWorkspaces,
   } = useWorkspace()
+  const {
+    organizations,
+    loading: organizationsLoading,
+  } = useOrganization()
 
-  // Create workspace states
+  // Create organization dialog state
+  const [orgDialogOpen, setOrgDialogOpen] = useState(false)
+  const [orgNotice, setOrgNotice] = useState('')
+
+  // Create workspace dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [workspaceName, setWorkspaceName] = useState('')
-  const [description, setDescription] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
 
   // Switch active workspace
   const handleWorkspaceSwitch = async (workspace: Workspace) => {
@@ -64,71 +59,6 @@ function WorkspaceSelector() {
       await switchWorkspace(workspace._id)
     } catch {
       // Error is already handled by WorkspaceContext.
-    }
-  }
-
-  // Create new workspace
-  const handleCreateWorkspace = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault()
-
-    if (!workspaceName.trim()) {
-      setCreateError('Workspace name is required.')
-      return
-    }
-
-    if (!currentWorkspace?.organizationId?._id) {
-      setCreateError('Select a workspace with a valid organization first.')
-      return
-    }
-
-    try {
-      setCreating(true)
-      setCreateError('')
-
-      // 1. Create workspace
-      const response = await api.post('/workspaces', {
-        name: workspaceName.trim(),
-        description: description.trim(),
-        organizationId: currentWorkspace.organizationId._id,
-      })
-
-      const newWorkspaceId = response.data.workspace._id
-
-      // 2. Automatically select newly created workspace
-      await switchWorkspace(newWorkspaceId)
-
-      // 3. Refresh shared workspace list
-      await refreshWorkspaces()
-
-      // Reset form
-      setWorkspaceName('')
-      setDescription('')
-      setDialogOpen(false)
-    } catch (error) {
-      console.error('Workspace creation failed:', error)
-
-      if (axios.isAxiosError(error)) {
-        setCreateError(
-          error.response?.data?.message || 'Failed to create workspace.'
-        )
-      } else {
-        setCreateError(
-          error instanceof Error
-            ? error.message
-            : 'Something went wrong.'
-        )
-      }
-
-      // Refresh in case workspace was created but selection failed.
-      try {
-        await refreshWorkspaces()
-      } catch {
-        // Keep the original error visible.
-      }
-    } finally {
-      setCreating(false)
     }
   }
 
@@ -151,9 +81,12 @@ function WorkspaceSelector() {
           </span>
 
           <span className="max-w-32 truncate">
-            {loading
+            {loading || organizationsLoading
               ? 'Loading...'
-              : currentWorkspace?.name || 'Select workspace'}
+              : currentWorkspace?.name ||
+                (organizations.length === 0
+                  ? 'Get started'
+                  : 'Select workspace')}
           </span>
 
           <ChevronsUpDown
@@ -217,11 +150,27 @@ function WorkspaceSelector() {
             </p>
           )}
 
+          {orgNotice && (
+            <p className="px-2 py-2 text-xs text-amber-600 dark:text-amber-400">
+              {orgNotice}
+            </p>
+          )}
+
           <div className="my-1 border-t" />
 
           <DropdownMenuItem
             onClick={() => {
-              setCreateError('')
+              setOrgNotice('')
+              setOrgDialogOpen(true)
+            }}
+          >
+            <Building2 className="size-4" />
+            Create Organization
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={() => {
+              setOrgNotice('')
               setDialogOpen(true)
             }}
           >
@@ -231,82 +180,21 @@ function WorkspaceSelector() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Create Workspace Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create workspace</DialogTitle>
+      <CreateOrganizationDialog
+        open={orgDialogOpen}
+        onOpenChange={setOrgDialogOpen}
+        onCreated={(result) => {
+          setOrgNotice(result.warning || '')
+        }}
+      />
 
-            <DialogDescription>
-              Create a new workspace within your current organization.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleCreateWorkspace} className="space-y-4">
-            <div className="space-y-2">
-              <label
-                htmlFor="workspaceName"
-                className="text-sm font-medium"
-              >
-                Workspace name
-              </label>
-
-              <input
-                id="workspaceName"
-                type="text"
-                value={workspaceName}
-                onChange={(event) => setWorkspaceName(event.target.value)}
-                placeholder="e.g. Engineering"
-                maxLength={100}
-                required
-                disabled={creating}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="workspaceDescription"
-                className="text-sm font-medium"
-              >
-                Description
-              </label>
-
-              <textarea
-                id="workspaceDescription"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="What is this workspace for?"
-                maxLength={500}
-                rows={3}
-                disabled={creating}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            {createError && (
-              <p className="text-sm text-destructive">
-                {createError}
-              </p>
-            )}
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDialogOpen(false)}
-                disabled={creating}
-              >
-                Cancel
-              </Button>
-
-              <Button type="submit" disabled={creating}>
-                {creating ? 'Creating...' : 'Create workspace'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CreateWorkspaceDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onCreated={(result) => {
+          setOrgNotice(result.warning || '')
+        }}
+      />
     </>
   )
 }

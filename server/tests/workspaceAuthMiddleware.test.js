@@ -445,6 +445,9 @@ describe("workspaceRoutes registration integrity", () => {
       { methods: ["get"], path: "/:id/members", handlerCount: 4 },
       { methods: ["patch"], path: "/:id/members/:userId", handlerCount: 4 },
       { methods: ["delete"], path: "/:id/members/:userId", handlerCount: 4 },
+      { methods: ["post"], path: "/:id/invitations", handlerCount: 5 },
+      { methods: ["get"], path: "/:id/invitations", handlerCount: 4 },
+      { methods: ["delete"], path: "/:id/invitations/:invitationId", handlerCount: 4 },
     ]);
   });
 });

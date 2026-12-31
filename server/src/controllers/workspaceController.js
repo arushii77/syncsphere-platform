@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import Organization from "../models/Organization.js";
 import Workspace from "../models/workspace.js";
 import WorkspaceMember from "../models/WorkSpaceMember.js";
+import WorkspaceInvitation from "../models/WorkspaceInvitation.js";
 import { ASSIGNABLE_MEMBER_ROLES, MEMBERSHIP_STATUSES, WORKSPACE_ROLES } from "../config/permissions.js";
 import { canManageMemberRole, canRemoveMember } from "../utils/permissions.js";
 import { isStrictObjectId } from "../middleware/workspaceAuthMiddleware.js";
@@ -312,6 +313,11 @@ export const deleteWorkspace = async (req, res, next) => {
     // Delete memberships and workspace transactionally
     await session.withTransaction(async () => {
       await WorkspaceMember.deleteMany(
+        { workspaceId: workspace._id },
+        { session }
+      );
+
+      await WorkspaceInvitation.deleteMany(
         { workspaceId: workspace._id },
         { session }
       );

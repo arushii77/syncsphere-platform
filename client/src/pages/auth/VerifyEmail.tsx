@@ -2,11 +2,20 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import {
+  buildAuthPathWithReturnTo,
+  DEFAULT_AUTH_REDIRECT,
+  readReturnToFromLocation,
+} from "@/lib/redirect";
 
 function VerifyEmail() {
   const location = useLocation();
   const navigate = useNavigate();
   const { setUser } = useAuth();
+  const returnTo = readReturnToFromLocation(location);
+  const registerPath = buildAuthPathWithReturnTo("/register", returnTo);
+  const registerLinkState =
+    returnTo !== DEFAULT_AUTH_REDIRECT ? { returnTo } : undefined;
 
   const email = location.state?.email || "";
 
@@ -105,14 +114,21 @@ function VerifyEmail() {
 
       setUser(response.data.user);
 
-      setMessage("Email verified! Redirecting to your dashboard...");
+      setMessage(
+        returnTo === DEFAULT_AUTH_REDIRECT
+          ? "Email verified! Redirecting to your dashboard..."
+          : "Email verified! Redirecting..."
+      );
 
       setTimeout(() => {
-        navigate("/dashboard", { replace: true });
+        navigate(returnTo, { replace: true });
       }, 1000);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       setError(
-        err.response?.data?.message ||
+        apiMessage ||
           "Verification failed. Please try again."
       );
     } finally {
@@ -143,9 +159,12 @@ function VerifyEmail() {
       setOtp(["", "", "", "", "", ""]);
 
       document.getElementById("otp-0")?.focus();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       const errorMessage =
-        err.response?.data?.message ||
+        apiMessage ||
         "Unable to resend OTP. Please try again.";
 
       const match = errorMessage.match(/(\d+)\s*seconds?/i);
@@ -282,7 +301,8 @@ function VerifyEmail() {
 
           <div className="text-center mt-7">
             <Link
-              to="/register"
+              to={registerPath}
+              state={registerLinkState}
               className="text-sm text-gray-500 hover:text-violet-600 transition"
             >
               ← Back to registration

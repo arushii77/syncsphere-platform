@@ -6,6 +6,7 @@ import "./index.css";
 
 import App from "./App.tsx";
 import { AuthProvider } from "./context/AuthContext";
+import { OrganizationProvider } from "./context/OrganizationContext";
 import { WorkspaceProvider } from "./context/workspaceContext.tsx";
 
 createRoot(document.getElementById("root")!).render(
@@ -14,9 +15,11 @@ createRoot(document.getElementById("root")!).render(
       clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
     >
       <AuthProvider>
-        <WorkspaceProvider>
-          <App />
-        </WorkspaceProvider>
+        <OrganizationProvider>
+          <WorkspaceProvider>
+            <App />
+          </WorkspaceProvider>
+        </OrganizationProvider>
       </AuthProvider>
     </GoogleOAuthProvider>
   </StrictMode>

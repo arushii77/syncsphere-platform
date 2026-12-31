@@ -1,4 +1,4 @@
-import api from "./axios";
+import api from "@/lib/api";
 
 export const checkBackendHealth = async () => {
   const response = await api.get("/health");

@@ -11,6 +11,7 @@ import authRoutes from "./routes/authRoutes.js";
 
 import organizationRoutes from "./routes/organizationRoutes.js";
 import workspaceRoutes from "./routes/workspaceRoutes.js";
+import invitationRoutes from "./routes/invitationRoutes.js";
 
 const app = express();
 
@@ -41,6 +42,9 @@ app.use("/api/organizations", organizationRoutes);
 
 // Workspace routes
 app.use("/api/workspaces", workspaceRoutes);
+
+// Invitation routes
+app.use("/api/invitations", invitationRoutes);
 
 // Global error handler
 app.use(errorMiddleware);

@@ -6,6 +6,7 @@ import User from "../src/models/User.js";
 import Organization from "../src/models/Organization.js";
 import Workspace from "../src/models/workspace.js";
 import WorkspaceMember from "../src/models/WorkSpaceMember.js";
+import WorkspaceInvitation from "../src/models/WorkspaceInvitation.js";
 import {
   MEMBERSHIP_STATUSES,
   PERMISSIONS,
@@ -307,6 +308,7 @@ describe("Workspace IDOR & resource-level protections", () => {
     mock.method(Workspace, "findById", async () => workspace);
     mock.method(WorkspaceMember, "findOne", async () => membership);
     mock.method(WorkspaceMember, "deleteMany", async () => ({ deletedCount: 2 }));
+    mock.method(WorkspaceInvitation, "deleteMany", async () => ({ deletedCount: 0 }));
     const updateUsers = mock.method(User, "updateMany", async () => ({ modifiedCount: 1 }));
     mock.method(Workspace, "deleteOne", async () => ({ deletedCount: 1 }));
 
@@ -657,6 +659,7 @@ describe("Workspace creation & Organization IDOR protections", () => {
       }),
     }));
     mock.method(WorkspaceMember, "deleteMany", async () => ({ deletedCount: 1 }));
+    mock.method(WorkspaceInvitation, "deleteMany", async () => ({ deletedCount: 0 }));
     const updateUsers = mock.method(User, "updateMany", async () => ({ modifiedCount: 1 }));
     mock.method(Workspace, "deleteMany", async () => ({ deletedCount: 1 }));
     mock.method(Organization, "deleteOne", async () => ({ deletedCount: 1 }));

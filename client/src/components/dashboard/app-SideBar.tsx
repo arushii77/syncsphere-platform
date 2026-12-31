@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Link, NavLink } from 'react-router-dom'
 import {
   CheckSquare,
   FileText,
@@ -19,20 +20,22 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 type NavItem = {
   id: string
   label: string
+  to: string
   icon: LucideIcon
   count?: number
+  end?: boolean
 }
 
 const primaryNav: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, count: 12 },
-  { id: 'tasks', label: 'My Tasks', icon: CheckSquare, count: 9 },
-  { id: 'team', label: 'Team', icon: Users },
-  { id: 'assistant', label: 'AI Assistant', icon: Sparkles },
-  { id: 'documents', label: 'Documents', icon: FileText },
+  { id: 'overview', label: 'Overview', to: '/dashboard', icon: LayoutGrid, end: true },
+  { id: 'projects', label: 'Projects', to: '/projects', icon: FolderKanban, count: 12 },
+  { id: 'tasks', label: 'My Tasks', to: '/tasks', icon: CheckSquare, count: 9 },
+  { id: 'team', label: 'Team', to: '/team', icon: Users },
+  { id: 'assistant', label: 'AI Assistant', to: '/ai-assistant', icon: Sparkles },
+  { id: 'documents', label: 'Documents', to: '/documents', icon: FileText },
 ]
 
-const settingsItem: NavItem = { id: 'settings', label: 'Settings', icon: Settings }
+const settingsItem: NavItem = { id: 'settings', label: 'Settings', to: '/settings', icon: Settings }
 
 const favoriteProjects = [
   { id: 'MAR', name: 'Mobile App Redesign', color: 'bg-primary' },
@@ -74,57 +77,56 @@ function WithTooltip({ label, enabled, children }: { label: string; enabled: boo
 }
 
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
-  const [active, setActive] = useState('overview')
-
   const renderItem = (item: NavItem) => {
-    const isActive = active === item.id
     const Icon = item.icon
     return (
       <li key={item.id}>
         <WithTooltip label={item.label} enabled={collapsed}>
-          <a
-            href={`#${item.id}`}
-            aria-current={isActive ? 'page' : undefined}
+          <NavLink
+            to={item.to}
+            end={item.end}
             aria-label={collapsed ? item.label : undefined}
-            onClick={(event) => {
-              event.preventDefault()
-              setActive(item.id)
-              onNavigate?.()
-            }}
-            className={cn(
-              'group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              collapsed && 'justify-center px-0',
-              isActive
-                ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                : 'text-sidebar-foreground hover:bg-secondary hover:text-foreground',
-            )}
+            onClick={() => onNavigate?.()}
+            className={({ isActive }) =>
+              cn(
+                'group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                collapsed && 'justify-center px-0',
+                isActive
+                  ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                  : 'text-sidebar-foreground hover:bg-secondary hover:text-foreground',
+              )
+            }
           >
-            {isActive ? (
-              <span aria-hidden="true" className="absolute inset-y-1.5 -left-3 w-0.5 rounded-r-full bg-primary" />
-            ) : null}
-            <Icon
-              aria-hidden="true"
-              className={cn(
-                'size-4 shrink-0 transition-colors',
-                isActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground group-hover:text-foreground',
-              )}
-            />
-            {collapsed ? null : (
+            {({ isActive }) => (
               <>
-                <span className="flex-1 truncate">{item.label}</span>
-                {item.count ? (
-                  <span
-                    className={cn(
-                      'font-mono text-[11px] tabular-nums',
-                      isActive ? 'text-sidebar-accent-foreground/80' : 'text-muted-foreground',
-                    )}
-                  >
-                    {item.count}
-                  </span>
+                {isActive ? (
+                  <span aria-hidden="true" className="absolute inset-y-1.5 -left-3 w-0.5 rounded-r-full bg-primary" />
                 ) : null}
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    'size-4 shrink-0 transition-colors',
+                    isActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground group-hover:text-foreground',
+                  )}
+                />
+                {collapsed ? null : (
+                  <>
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {item.count ? (
+                      <span
+                        className={cn(
+                          'font-mono text-[11px] tabular-nums',
+                          isActive ? 'text-sidebar-accent-foreground/80' : 'text-muted-foreground',
+                        )}
+                      >
+                        {item.count}
+                      </span>
+                    ) : null}
+                  </>
+                )}
               </>
             )}
-          </a>
+          </NavLink>
         </WithTooltip>
       </li>
     )
@@ -144,13 +146,10 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
           {favoriteProjects.map((project) => (
             <li key={project.id}>
               <WithTooltip label={project.name} enabled={collapsed}>
-                <a
-                  href={`#project-${project.id}`}
+                <Link
+                  to="/projects"
                   aria-label={collapsed ? project.name : undefined}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    onNavigate?.()
-                  }}
+                  onClick={() => onNavigate?.()}
                   className={cn(
                     'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm text-sidebar-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                     collapsed && 'justify-center px-0',
@@ -165,7 +164,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () 
                       <span className="font-mono text-[10px] text-muted-foreground">{project.id}</span>
                     </>
                   )}
-                </a>
+                </Link>
               </WithTooltip>
             </li>
           ))}

@@ -5,8 +5,16 @@ import {
   requireWorkspaceMember,
   requireWorkspacePermission,
 } from "../middleware/workspaceAuthMiddleware.js";
-import { addWorkspaceMemberLimiter } from "../middleware/workspaceRateLimiter.js";
+import {
+  addWorkspaceMemberLimiter,
+  workspaceInvitationLimiter,
+} from "../middleware/workspaceRateLimiter.js";
 import { PERMISSIONS } from "../config/permissions.js";
+import {
+  createWorkspaceInvitation,
+  getWorkspaceInvitations,
+  revokeWorkspaceInvitation,
+} from "../controllers/invitationController.js";
 import {
   createWorkspace,
   getMyWorkspaces,
@@ -103,6 +111,39 @@ router.delete(
     "You are not allowed to remove workspace members."
   ),
   removeWorkspaceMember
+);
+
+// Workspace invitation routes
+router.post(
+  "/:id/invitations",
+  authMiddleware,
+  workspaceInvitationLimiter,
+  requireWorkspaceMember(),
+  requireWorkspacePermission(
+    PERMISSIONS.MEMBERS_ADD,
+    "You are not allowed to invite members to this workspace."
+  ),
+  createWorkspaceInvitation
+);
+router.get(
+  "/:id/invitations",
+  authMiddleware,
+  requireWorkspaceMember(),
+  requireWorkspacePermission(
+    PERMISSIONS.MEMBERS_ADD,
+    "You are not allowed to view workspace invitations."
+  ),
+  getWorkspaceInvitations
+);
+router.delete(
+  "/:id/invitations/:invitationId",
+  authMiddleware,
+  requireWorkspaceMember(),
+  requireWorkspacePermission(
+    PERMISSIONS.MEMBERS_ADD,
+    "You are not allowed to revoke workspace invitations."
+  ),
+  revokeWorkspaceInvitation
 );
 
 export default router;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   GoogleLogin,
   type CredentialResponse,
@@ -7,10 +7,21 @@ import {
 
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import {
+  buildAuthPathWithReturnTo,
+  DEFAULT_AUTH_REDIRECT,
+  readReturnToFromLocation,
+} from "@/lib/redirect";
 
 function Register() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { setUser } = useAuth();
+  const returnTo = readReturnToFromLocation(location);
+  const loginPath = buildAuthPathWithReturnTo("/login", returnTo);
+  const verifyEmailPath = buildAuthPathWithReturnTo("/verify-email", returnTo);
+  const authLinkState =
+    returnTo !== DEFAULT_AUTH_REDIRECT ? { returnTo } : undefined;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -49,12 +60,18 @@ function Register() {
         password,
       });
 
-      navigate("/verify-email", {
-        state: { email },
+      navigate(verifyEmailPath, {
+        state:
+          returnTo !== DEFAULT_AUTH_REDIRECT
+            ? { email, returnTo }
+            : { email },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       setError(
-        err.response?.data?.message ||
+        apiMessage ||
           "Registration failed. Please try again."
       );
     } finally {
@@ -81,11 +98,14 @@ function Register() {
 
       setUser(response.data.user);
 
-      navigate("/dashboard", { replace: true });
-    } catch (err: any) {
+      navigate(returnTo, { replace: true });
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
       setError(
-        err.response?.data?.message ||
-          err.message ||
+        apiMessage ||
+          (err instanceof Error ? err.message : undefined) ||
           "Google sign-up failed. Please try again."
       );
     } finally {
@@ -110,7 +130,8 @@ function Register() {
         <div className="text-sm text-gray-500">
           Already have an account?{" "}
           <Link
-            to="/login"
+            to={loginPath}
+            state={authLinkState}
             className="font-semibold text-violet-600 hover:text-violet-700"
           >
             Sign in
@@ -300,7 +321,8 @@ function Register() {
             <p className="text-center text-sm text-gray-500 mt-7">
               Already have an account?{" "}
               <Link
-                to="/login"
+                to={loginPath}
+                state={authLinkState}
                 className="font-semibold text-violet-600 hover:text-violet-700"
               >
                 Sign in
